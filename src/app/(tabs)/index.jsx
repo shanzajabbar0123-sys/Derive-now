@@ -1,155 +1,151 @@
-import { addDoc, collection } from "firebase/firestore";
-import { useState } from "react";
+import { addDoc, collection, onSnapshot } from "firebase/firestore";
+import { useEffect, useState } from "react";
 import {
-  Alert,
-  Button,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
+    Alert,
+    FlatList,
+    Pressable,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
 } from "react-native";
-import { db } from "../../config/firebase";
+import Navbar from "../../components/Navbar";
+import { auth, db } from "../../config/firebase";
 
 const Home = () => {
-  const [passengerName, setPassengerName] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [pickupLocation, setPickupLocation] = useState("");
-  const [dropoffLocation, setDropoffLocation] = useState("");
-  const [carType, setCarType] = useState("");
+  const [cars, setCars] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
 
-  const handleBookRide = async () => {
-    if (
-      !passengerName ||
-      !phoneNumber ||
-      !pickupLocation ||
-      !dropoffLocation ||
-      !carType
-    ) {
-      Alert.alert("Missing Details", "Please fill in all the fields!");
-      return;
-    }
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, "cars"), (snapshot) => {
+      setCars(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+    });
+    return () => unsub();
+  }, []);
 
+  const handleBookRide = async (car) => {
     try {
-      const docRef = await addDoc(collection(db, "rides"), {
-        passengerName,
-        phoneNumber,
-        pickupLocation,
-        dropoffLocation,
-        carType,
-        status: "Pending",
-        createdAt: new Date().toISOString(),
+      await addDoc(collection(db, "rides"), {
+        carName: car.carName,
+        city: car.city,
+        rentPerDay: car.rentPerDay,
+        bookedBy: auth.currentUser ? auth.currentUser.email : "Guest Rider",
+        status: "Confirmed",
       });
 
-      if (docRef.id) {
-        Alert.alert("Ride Booked!", `Your Drive-now Ride ID: ${docRef.id}`);
-        setPassengerName("");
-        setPhoneNumber("");
-        setPickupLocation("");
-        setDropoffLocation("");
-        setCarType("");
-      }
+      Alert.alert(
+        "Ride Booked! 🎉",
+        `${car.carName} book ho gayi hai. 'My Rides' tab mein dekhein.`,
+      );
     } catch (error) {
-      console.log(error);
-      Alert.alert("Error", "Could not book ride: " + error.message);
+      Alert.alert("Error", error.message);
     }
   };
 
+  const filteredCars = cars.filter(
+    (item) =>
+      item.carName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.city?.toLowerCase().includes(searchQuery.toLowerCase()),
+  );
+
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.heading}>Drive-now</Text>
-      <Text style={styles.subHeading}>Fast & Safe Rides Anywhere</Text>
+    <View style={styles.screen}>
+      <Navbar />
 
-      <Text style={styles.label}>Passenger Name</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Enter your full name"
-        value={passengerName}
-        onChangeText={setPassengerName}
-      />
+      <View style={styles.body}>
+        <View style={styles.hero}>
+          <Text style={styles.heroTitle}>DriveNow Fleet</Text>
+          <Text style={styles.heroSub}>
+            Search & book your favorite ride in seconds
+          </Text>
+        </View>
 
-      <Text style={styles.label}>Phone Number</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="e.g. 0300-1234567"
-        keyboardType="phone-pad"
-        value={phoneNumber}
-        onChangeText={setPhoneNumber}
-      />
+        <TextInput
+          style={styles.search}
+          placeholder="🔍 Search by car name or city..."
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
 
-      <Text style={styles.label}>Pickup Location</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="e.g. Lahore Cantt"
-        value={pickupLocation}
-        onChangeText={setPickupLocation}
-      />
+        <FlatList
+          data={filteredCars}
+          keyExtractor={(item) => item.id}
+          ListEmptyComponent={
+            <Text style={styles.empty}>
+              Koi car nahi mili. Dashboard se add karein!
+            </Text>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.card}>
+              <Text style={styles.carIcon}>🚗</Text>
 
-      <Text style={styles.label}>Dropoff Location</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="e.g. Liberty Market, Gulberg"
-        value={dropoffLocation}
-        onChangeText={setDropoffLocation}
-      />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.title}>{item.carName}</Text>
+                <Text style={styles.sub}>
+                  📍 {item.city} • {item.type}
+                </Text>
+                <Text style={styles.price}>Rs. {item.rentPerDay} / day</Text>
+              </View>
 
-      <Text style={styles.label}>Vehicle Type</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="e.g. Bike, Mini, AC Car"
-        value={carType}
-        onChangeText={setCarType}
-      />
-
-      <View style={styles.buttonContainer}>
-        <Button
-          title="Submit & Book Ride"
-          color="#1E88E5"
-          onPress={handleBookRide}
+              <Pressable
+                style={styles.bookBtn}
+                onPress={() => handleBookRide(item)}
+              >
+                <Text style={styles.bookText}>Book Now</Text>
+              </Pressable>
+            </View>
+          )}
         />
       </View>
-    </ScrollView>
+    </View>
   );
 };
 
 export default Home;
 
 const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    backgroundColor: "#F5F7FA",
-    padding: 20,
+  screen: { flex: 1, backgroundColor: "#F1F5F9" },
+  body: { flex: 1, padding: 16 },
+  hero: {
+    backgroundColor: "#EA580C",
+    padding: 18,
+    borderRadius: 16,
+    marginBottom: 14,
   },
-  heading: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: "#1E88E5",
-    textAlign: "center",
-    marginTop: 10,
-  },
-  subHeading: {
-    fontSize: 14,
-    color: "#666",
-    textAlign: "center",
-    marginBottom: 25,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#333",
-    marginBottom: 5,
-  },
-  input: {
-    height: 46,
-    backgroundColor: "#fff",
-    borderColor: "#ccc",
+  heroTitle: { color: "#FFF", fontSize: 20, fontWeight: "800" },
+  heroSub: { color: "#FFEDD5", fontSize: 13, marginTop: 2 },
+  search: {
+    backgroundColor: "#FFF",
+    padding: 12,
+    borderRadius: 12,
     borderWidth: 1,
-    borderRadius: 8,
+    borderColor: "#CBD5E1",
+    marginBottom: 14,
+  },
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFF",
+    padding: 14,
+    borderRadius: 14,
+    marginBottom: 10,
+    elevation: 2,
+  },
+  carIcon: { fontSize: 28, marginRight: 12 },
+  title: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  sub: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  price: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#059669",
+    marginTop: 4,
+  },
+  bookBtn: {
+    backgroundColor: "#0F172A",
+    paddingVertical: 8,
     paddingHorizontal: 12,
-    marginBottom: 15,
+    borderRadius: 8,
   },
-  buttonContainer: {
-    marginTop: 10,
-    marginBottom: 30,
-  },
+  bookText: { color: "#FFF", fontWeight: "700", fontSize: 12 },
+  empty: { textAlign: "center", marginTop: 30, color: "#64748B" },
 });
